@@ -1,0 +1,730 @@
+Build a full-stack web application called "ChainGuard" — an advanced on-chain 
+wallet risk intelligence and trust scoring platform powered entirely by 
+GoldRush APIs (by Covalent). This is for a hackathon submission, so it must 
+be production-quality with real, live blockchain data. Absolutely NO mock or 
+hardcoded fake data anywhere.
+
+================================================================
+API KEY & AUTHENTICATION
+================================================================
+GoldRush API Key: cqt_rQ89wqRjFC3McCXHHmYmDprGqQ4w
+
+Store this in a .env file at the root:
+  GOLDRUSH_API_KEY=cqt_rQ89wqRjFC3McCXHHmYmDprGqQ4w
+
+Also add it as a Replit Secret with the same name.
+
+GoldRush uses HTTP Basic Auth:
+  username = cqt_rQ89wqRjFC3McCXHHmYmDprGqQ4w
+  password = ""  (empty string)
+
+In Axios:
+  axios.get(url, {
+    auth: {
+      username: process.env.GOLDRUSH_API_KEY,
+      password: ""
+    }
+  })
+
+Base URL for all API calls: https://api.covalenthq.com/v1
+
+================================================================
+TECH STACK
+================================================================
+- Frontend: React + Vite
+- Styling: Tailwind CSS + custom CSS for 3D/animations
+- 3D Animations: Three.js + @react-three/fiber + @react-three/drei
+- Charts: Recharts
+- Backend: Node.js + Express (proxies all GoldRush calls securely)
+- HTTP Client: Axios
+- State: React Context API
+- Icons: Lucide React
+
+================================================================
+GOLDRUSH API ENDPOINTS TO USE
+================================================================
+
+1. Token Balances:
+   GET https://api.covalenthq.com/v1/{chainName}/address/{walletAddress}/balances_v2/
+   Params: ?quote-currency=USD&no-spam=true
+
+2. Transaction History:
+   GET https://api.covalenthq.com/v1/{chainName}/address/{walletAddress}/transactions_v3/
+   Params: ?page-size=25
+
+3. Token Approvals:
+   GET https://api.covalenthq.com/v1/{chainName}/address/{walletAddress}/approvals/
+
+4. Portfolio Over Time:
+   GET https://api.covalenthq.com/v1/{chainName}/address/{walletAddress}/portfolio_v2/
+   Params: ?quote-currency=USD&days=30
+
+5. Multi-chain Balances (all chains parallel):
+   Call /balances_v2/ for each chain simultaneously using Promise.all
+
+SUPPORTED CHAINS — build a styled dropdown with all of these:
+const CHAINS = [
+  { id: "eth-mainnet",        name: "Ethereum",   logo: "https://cryptologos.cc/logos/ethereum-eth-logo.png" },
+  { id: "matic-mainnet",      name: "Polygon",    logo: "https://cryptologos.cc/logos/polygon-matic-logo.png" },
+  { id: "bsc-mainnet",        name: "BNB Chain",  logo: "https://cryptologos.cc/logos/bnb-bnb-logo.png" },
+  { id: "avalanche-mainnet",  name: "Avalanche",  logo: "https://cryptologos.cc/logos/avalanche-avax-logo.png" },
+  { id: "optimism-mainnet",   name: "Optimism",   logo: "https://cryptologos.cc/logos/optimism-ethereum-op-logo.png" },
+  { id: "arbitrum-mainnet",   name: "Arbitrum",   logo: "https://cryptologos.cc/logos/arbitrum-arb-logo.png" },
+  { id: "base-mainnet",       name: "Base",       logo: "https://avatars.githubusercontent.com/u/108554348" },
+  { id: "solana-mainnet",     name: "Solana",     logo: "https://cryptologos.cc/logos/solana-sol-logo.png" },
+  { id: "fantom-mainnet",     name: "Fantom",     logo: "https://cryptologos.cc/logos/fantom-ftm-logo.png" },
+  { id: "moonbeam-mainnet",   name: "Moonbeam",   logo: "https://cryptologos.cc/logos/moonbeam-glmr-logo.png" }
+]
+
+================================================================
+BACKEND — server/index.js (Express)
+================================================================
+
+const express = require('express');
+const axios = require('axios');
+const cors = require('cors');
+require('dotenv').config();
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+const API_KEY = process.env.GOLDRUSH_API_KEY; // cqt_rQ89wqRjFC3McCXHHmYmDprGqQ4w
+const BASE_URL = 'https://api.covalenthq.com/v1';
+const AUTH = { auth: { username: API_KEY, password: '' } };
+
+// Helper
+const goldrush = (url, params = {}) =>
+  axios.get(`${BASE_URL}${url}`, { ...AUTH, params });
+
+// Balances
+app.get('/api/balances', async (req, res) => {
+  try {
+    const { chain, address } = req.query;
+    const r = await goldrush(`/${chain}/address/${address}/balances_v2/`, {
+      'quote-currency': 'USD',
+      'no-spam': true
+    });
+    res.json(r.data);
+  } catch (e) {
+    res.status(200).json({ data: null, error: e.message });
+  }
+});
+
+// Transactions
+app.get('/api/transactions', async (req, res) => {
+  try {
+    const { chain, address } = req.query;
+    const r = await goldrush(`/${chain}/address/${address}/transactions_v3/`, {
+      'page-size': 25
+    });
+    res.json(r.data);
+  } catch (e) {
+    res.status(200).json({ data: null, error: e.message });
+  }
+});
+
+// Approvals
+app.get('/api/approvals', async (req, res) => {
+  try {
+    const { chain, address } = req.query;
+    const r = await goldrush(`/${chain}/address/${address}/approvals/`);
+    res.json(r.data);
+  } catch (e) {
+    res.status(200).json({ data: null, error: e.message });
+  }
+});
+
+// Portfolio over time
+app.get('/api/portfolio', async (req, res) => {
+  try {
+    const { chain, address } = req.query;
+    const r = await goldrush(`/${chain}/address/${address}/portfolio_v2/`, {
+      'quote-currency': 'USD',
+      days: 30
+    });
+    res.json(r.data);
+  } catch (e) {
+    res.status(200).json({ data: null, error: e.message });
+  }
+});
+
+// Multi-chain (all chains in parallel)
+app.get('/api/multichain', async (req, res) => {
+  const { address } = req.query;
+  const chains = [
+    'eth-mainnet','matic-mainnet','bsc-mainnet','avalanche-mainnet',
+    'optimism-mainnet','arbitrum-mainnet','base-mainnet',
+    'solana-mainnet','fantom-mainnet','moonbeam-mainnet'
+  ];
+  const results = await Promise.allSettled(
+    chains.map(chain =>
+      goldrush(`/${chain}/address/${address}/balances_v2/`, {
+        'quote-currency': 'USD', 'no-spam': true
+      }).then(r => ({ chain, data: r.data }))
+    )
+  );
+  const formatted = {};
+  results.forEach((r, i) => {
+    formatted[chains[i]] = r.status === 'fulfilled' ? r.value.data : null;
+  });
+  res.json(formatted);
+});
+
+app.listen(3001, () => console.log('ChainGuard server running on port 3001'));
+
+================================================================
+FRONTEND STRUCTURE
+================================================================
+
+FILE STRUCTURE:
+/
+├── server/
+│   └── index.js
+├── src/
+│   ├── main.jsx
+│   ├── App.jsx
+│   ├── context/
+│   │   └── WalletContext.jsx
+│   ├── components/
+│   │   ├── Navbar.jsx
+│   │   ├── Hero.jsx
+│   │   ├── ThreeGlobe.jsx
+│   │   ├── LoadingOverlay.jsx
+│   │   ├── WalletOverview.jsx
+│   │   ├── RiskScore.jsx
+│   │   ├── Portfolio.jsx
+│   │   ├── ApprovalScanner.jsx
+│   │   ├── TransactionHistory.jsx
+│   │   ├── TrustReport.jsx
+│   │   ├── MultiChain.jsx
+│   │   └── Footer.jsx
+│   ├── utils/
+│   │   ├── riskScoring.js
+│   │   ├── formatters.js
+│   │   └── chains.js
+│   └── styles/
+│       └── globals.css
+├── .env
+├── package.json
+└── vite.config.js
+
+================================================================
+VITE CONFIG — vite.config.js
+================================================================
+
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    proxy: {
+      '/api': {
+        target: 'http://localhost:3001',
+        changeOrigin: true
+      }
+    }
+  }
+})
+
+================================================================
+PACKAGE.JSON
+================================================================
+
+{
+  "name": "chainguard",
+  "scripts": {
+    "dev": "concurrently \"nodemon server/index.js\" \"vite\"",
+    "build": "vite build",
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "axios": "^1.6.0",
+    "recharts": "^2.10.0",
+    "three": "^0.160.0",
+    "@react-three/fiber": "^8.15.0",
+    "@react-three/drei": "^9.92.0",
+    "lucide-react": "^0.303.0",
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "concurrently": "^8.2.2",
+    "nodemon": "^3.0.2"
+  },
+  "devDependencies": {
+    "vite": "^5.0.8",
+    "@vitejs/plugin-react": "^4.2.1",
+    "tailwindcss": "^3.4.0",
+    "autoprefixer": "^10.4.16",
+    "postcss": "^8.4.32"
+  }
+}
+
+================================================================
+RISK SCORING ALGORITHM — src/utils/riskScoring.js
+================================================================
+
+export function computeRiskScore(balancesData, transactionsData, approvalsData) {
+  let score = 100;
+  const breakdown = [];
+
+  // --- APPROVAL RISK ---
+  const approvals = approvalsData?.data?.items || [];
+  const MAX_UINT = "115792089237316195423570985008687907853269984665640564039457584007913129639935";
+  
+  const unlimitedApprovals = approvals.filter(a => a.allowance === MAX_UINT);
+  if (unlimitedApprovals.length > 0) {
+    const deduction = unlimitedApprovals.length * 8;
+    score -= deduction;
+    breakdown.push({ reason: `${unlimitedApprovals.length} unlimited token approval(s)`, points: -deduction });
+  }
+
+  const oldApprovals = approvals.filter(a => {
+    const daysSince = (Date.now() - new Date(a.block_signed_at)) / 86400000;
+    return daysSince > 180;
+  });
+  if (oldApprovals.length > 0) {
+    score -= oldApprovals.length * 5;
+    breakdown.push({ reason: `${oldApprovals.length} approval(s) older than 180 days`, points: -(oldApprovals.length * 5) });
+  }
+
+  if (approvals.length > 10) {
+    score -= 10;
+    breakdown.push({ reason: 'More than 10 active approvals', points: -10 });
+  }
+
+  // --- TRANSACTION BEHAVIOR ---
+  const txns = transactionsData?.data?.items || [];
+  
+  if (txns.length > 0) {
+    const firstTx = new Date(txns[txns.length - 1]?.block_signed_at);
+    const walletAgeDays = (Date.now() - firstTx) / 86400000;
+    
+    if (walletAgeDays < 30) {
+      score -= 15;
+      breakdown.push({ reason: 'Wallet is less than 30 days old', points: -15 });
+    }
+    
+    if (txns.length < 5) {
+      score -= 10;
+      breakdown.push({ reason: 'Less than 5 total transactions', points: -10 });
+    }
+
+    const failed = txns.filter(t => !t.successful).length;
+    if (txns.length > 0 && (failed / txns.length) > 0.5) {
+      score -= 15;
+      breakdown.push({ reason: 'More than 50% failed transactions', points: -15 });
+    }
+
+    const uniqueContracts = new Set(txns.map(t => t.to_address)).size;
+    if (uniqueContracts > 20) {
+      score += 5;
+      breakdown.push({ reason: 'Interacted with 20+ unique contracts (experienced)', points: +5 });
+    }
+  } else {
+    score -= 20;
+    breakdown.push({ reason: 'No transaction history found', points: -20 });
+  }
+
+  // --- PORTFOLIO HEALTH ---
+  const tokens = balancesData?.data?.items || [];
+  const totalValue = tokens.reduce((sum, t) => sum + (t.quote || 0), 0);
+
+  if (totalValue === 0) {
+    score -= 20;
+    breakdown.push({ reason: 'Portfolio value is $0', points: -20 });
+  } else if (tokens.length === 1) {
+    score -= 5;
+    breakdown.push({ reason: 'Holds only 1 token (low diversification)', points: -5 });
+  } else if (tokens.length >= 5) {
+    score += 5;
+    breakdown.push({ reason: 'Holds 5+ diverse tokens', points: +5 });
+  }
+
+  const scamTokens = tokens.filter(t => t.quote === 0 && t.balance > 1000000).length;
+  if (scamTokens > 0) {
+    score -= scamTokens * 3;
+    breakdown.push({ reason: `${scamTokens} potential spam/scam token(s) detected`, points: -(scamTokens * 3) });
+  }
+
+  const finalScore = Math.max(0, Math.min(100, Math.round(score)));
+  
+  let tier = 'HIGH RISK';
+  let color = '#ff3366';
+  if (finalScore >= 75) { tier = 'LOW RISK'; color = '#00ff88'; }
+  else if (finalScore >= 40) { tier = 'MEDIUM RISK'; color = '#ffaa00'; }
+
+  return { score: finalScore, tier, color, breakdown };
+}
+
+================================================================
+THREE.JS GLOBE — src/components/ThreeGlobe.jsx
+================================================================
+
+import { useRef, useMemo } from 'react'
+import { Canvas, useFrame } from '@react-three/fiber'
+import { Sphere, MeshDistortMaterial } from '@react-three/drei'
+import * as THREE from 'three'
+
+function Globe() {
+  const meshRef = useRef()
+  useFrame((state) => {
+    meshRef.current.rotation.y += 0.002
+    meshRef.current.rotation.x = Math.sin(state.clock.elapsedTime * 0.3) * 0.1
+  })
+  return (
+    <mesh ref={meshRef}>
+      <sphereGeometry args={[2, 64, 64]} />
+      <meshBasicMaterial
+        color="#00f5ff"
+        wireframe={true}
+        transparent={true}
+        opacity={0.15}
+      />
+    </mesh>
+  )
+}
+
+function Particles() {
+  const count = 200
+  const positions = useMemo(() => {
+    const pos = new Float32Array(count * 3)
+    for (let i = 0; i < count; i++) {
+      const theta = Math.random() * Math.PI * 2
+      const phi = Math.acos(2 * Math.random() - 1)
+      const r = 2 + Math.random() * 2
+      pos[i * 3] = r * Math.sin(phi) * Math.cos(theta)
+      pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta)
+      pos[i * 3 + 2] = r * Math.cos(phi)
+    }
+    return pos
+  }, [])
+  
+  return (
+    <points>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
+      </bufferGeometry>
+      <pointsMaterial size={0.05} color="#8b5cf6" transparent opacity={0.8} />
+    </points>
+  )
+}
+
+export default function ThreeGlobe() {
+  return (
+    <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 0 }}>
+      <Canvas camera={{ position: [0, 0, 6], fov: 50 }}>
+        <ambientLight intensity={0.5} />
+        <pointLight position={[10, 10, 10]} color="#00f5ff" intensity={1} />
+        <Globe />
+        <Particles />
+      </Canvas>
+    </div>
+  )
+}
+
+================================================================
+DESIGN SYSTEM — src/styles/globals.css
+================================================================
+
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #0a0a0f;
+  --surface: #0f0f1a;
+  --surface2: #1a1a2e;
+  --cyan: #00f5ff;
+  --purple: #8b5cf6;
+  --green: #00ff88;
+  --amber: #ffaa00;
+  --red: #ff3366;
+  --text: #e2e8f0;
+  --muted: #64748b;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Space Grotesk', sans-serif;
+  min-height: 100vh;
+}
+
+.glass-card {
+  background: rgba(15, 15, 26, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(0, 245, 255, 0.1);
+  border-radius: 16px;
+  transition: all 0.3s ease;
+}
+
+.glass-card:hover {
+  border-color: rgba(0, 245, 255, 0.3);
+  box-shadow: 0 0 30px rgba(0, 245, 255, 0.05);
+  transform: translateY(-2px);
+}
+
+.glow-cyan { box-shadow: 0 0 20px rgba(0, 245, 255, 0.4); }
+.glow-green { box-shadow: 0 0 20px rgba(0, 255, 136, 0.4); }
+.glow-red   { box-shadow: 0 0 20px rgba(255, 51, 102, 0.4); }
+.glow-amber { box-shadow: 0 0 20px rgba(255, 170, 0, 0.4); }
+
+.gradient-text {
+  background: linear-gradient(135deg, var(--cyan), var(--purple));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.analyze-btn {
+  background: linear-gradient(135deg, var(--cyan), var(--purple));
+  border: none;
+  border-radius: 12px;
+  padding: 14px 32px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0a0a0f;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.analyze-btn:hover {
+  box-shadow: 0 0 40px rgba(0, 245, 255, 0.6);
+  transform: scale(1.03);
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(0, 245, 255, 0.4); }
+  70% { box-shadow: 0 0 0 15px rgba(0, 245, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(0, 245, 255, 0); }
+}
+
+.pulse { animation: pulse-ring 2s infinite; }
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.shimmer {
+  background: linear-gradient(90deg, var(--surface) 25%, var(--surface2) 50%, var(--surface) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(30px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.fade-in-up { animation: fadeInUp 0.6s ease forwards; }
+
+@keyframes countUp { from { opacity: 0; } to { opacity: 1; } }
+
+.score-ring-container {
+  width: 180px; height: 180px;
+  position: relative;
+  margin: 0 auto;
+}
+
+.score-ring {
+  transform: rotate(-90deg);
+}
+
+.score-ring circle {
+  fill: none;
+  stroke-width: 12;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1.5s ease;
+}
+
+monospace { font-family: 'JetBrains Mono', monospace; }
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--cyan); }
+
+================================================================
+UI SECTIONS — BUILD THESE COMPONENTS
+================================================================
+
+--- NAVBAR ---
+Fixed top navbar with:
+- "🛡 ChainGuard" logo on left (gradient text)
+- "Powered by GoldRush" badge on right (small, cyan outline)
+- Subtle blur backdrop
+
+--- HERO SECTION (Hero.jsx) ---
+- Full viewport height
+- ThreeGlobe component as absolute background
+- Centered content over globe:
+  - "CHAINGUARD" in huge gradient text (5xl or 6xl)
+  - Subtitle: "On-Chain Trust Intelligence. Real-Time. Multi-Chain."
+  - Search bar row: 
+      [Wallet Address Input] [Chain Dropdown] [Analyze Button]
+  - Example chips below: "Try: Vitalik.eth →" | "Try: Solana Whale →"
+  - Small stats row: "10 chains supported | Live blockchain data | Powered by GoldRush"
+
+--- LOADING OVERLAY (LoadingOverlay.jsx) ---
+Full-screen dark overlay (z-index 9999) with:
+- Spinning hexagon/chain-link loader (CSS animated)
+- Cycling text every 1.5s:
+  ["Connecting to blockchain...", "Fetching token balances...",
+   "Scanning approvals...", "Analyzing transactions...",
+   "Computing trust score...", "Building your report..."]
+- Progress bar that fills based on how many API calls have completed (0-100%)
+
+--- WALLET OVERVIEW (WalletOverview.jsx) ---
+Top card after analysis:
+- Left side: wallet icon + truncated address + copy button
+- Chain badge with logo
+- Portfolio total value (large number, count-up animation)
+- Wallet age | Token count | Last active
+- Right side: large Risk Badge with pulsing glow
+  - LOW RISK = neon green glow
+  - MEDIUM RISK = amber glow  
+  - HIGH RISK = red glow + warning icon
+
+--- RISK SCORE (RiskScore.jsx) ---
+- Animated SVG circle ring (stroke-dashoffset animation on mount)
+- Score counts up from 0 to final value
+- Color of ring: red(0-39) / amber(40-74) / green(75-100)
+- Right side: breakdown table
+  Row format: [reason] [+X or -X points] [green or red badge]
+
+--- PORTFOLIO (Portfolio.jsx) ---
+- Token table: Logo | Name | Balance | Price | Value | 24h Change%
+- Recharts PieChart showing portfolio allocation
+- Recharts AreaChart showing 30-day portfolio history from /portfolio_v2
+  Style: glowing cyan area chart, dark background
+
+--- APPROVAL SCANNER (ApprovalScanner.jsx) ---
+- Warning banner if unlimited approvals found
+- Table: Token | Spender | Allowance | Date | Risk Level
+- Risk badges: UNLIMITED (red) / HIGH (amber) / LOW (green)
+- Empty state if no approvals
+
+--- TRANSACTION HISTORY (TransactionHistory.jsx) ---
+- Stats row: Total | Success Rate | Avg Value | Unique Contracts
+- Table: Date | Type | Value | From/To | Hash | Status
+- Type classified from decoded event names
+- Recharts BarChart: transactions per month
+- Hash links to appropriate block explorer for the chain
+
+--- TRUST REPORT (TrustReport.jsx) ---
+- Trust Tier banner: VERIFIED / ESTABLISHED / CAUTION / HIGH RISK
+- Metrics grid (6 stats)
+- Auto-generated summary paragraph built from real data
+- Export JSON button (downloads real computed data as .json file)
+
+--- MULTI-CHAIN GRID (MultiChain.jsx) ---
+- Heading: "Cross-Chain Footprint"
+- Grid of 10 chain cards (2-5 columns depending on screen)
+- Each card: Chain logo + name + token count + portfolio value + activity indicator
+- Cards show loading skeleton until each resolves
+- Chains with $0 show "No activity" state
+- Sort by portfolio value descending
+
+--- FOOTER ---
+- Dark with subtle top border
+- "Powered by GoldRush by Covalent" + logo
+- Link: https://goldrush.dev
+- "All data sourced live from blockchain networks via GoldRush APIs"
+- © 2025 ChainGuard
+
+================================================================
+HELPER UTILITIES
+================================================================
+
+// formatters.js
+export const formatUSD = (n) => new Intl.NumberFormat('en-US', {
+  style: 'currency', currency: 'USD', maximumFractionDigits: 2
+}).format(n || 0);
+
+export const shortAddress = (addr) =>
+  addr ? `${addr.slice(0, 6)}...${addr.slice(-4)}` : '';
+
+export const formatDate = (iso) =>
+  new Date(iso).toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric'
+  });
+
+export const walletAge = (txns) => {
+  if (!txns?.length) return 'Unknown';
+  const first = new Date(txns[txns.length - 1].block_signed_at);
+  const days = Math.floor((Date.now() - first) / 86400000);
+  if (days > 365) return `${Math.floor(days/365)}y ${Math.floor((days%365)/30)}m`;
+  if (days > 30) return `${Math.floor(days/30)} months`;
+  return `${days} days`;
+};
+
+export const classifyTx = (tx) => {
+  const name = tx?.decoded?.name?.toLowerCase() || '';
+  if (['swap','exactinput','exactoutput','swapexacttokens'].some(k => name.includes(k))) return 'DEX Swap';
+  if (['transfer','transferfrom'].some(k => name.includes(k))) return 'Token Transfer';
+  if (['bridge','deposit','withdraw'].some(k => name.includes(k))) return 'Bridge';
+  if (tx?.value > 0 && !tx?.decoded) return 'ETH Transfer';
+  return 'Contract Call';
+};
+
+// Block explorer URLs
+export const explorerUrl = (chain, hash) => {
+  const map = {
+    'eth-mainnet': `https://etherscan.io/tx/${hash}`,
+    'matic-mainnet': `https://polygonscan.com/tx/${hash}`,
+    'bsc-mainnet': `https://bscscan.com/tx/${hash}`,
+    'avalanche-mainnet': `https://snowtrace.io/tx/${hash}`,
+    'optimism-mainnet': `https://optimistic.etherscan.io/tx/${hash}`,
+    'arbitrum-mainnet': `https://arbiscan.io/tx/${hash}`,
+    'base-mainnet': `https://basescan.org/tx/${hash}`,
+    'solana-mainnet': `https://solscan.io/tx/${hash}`,
+    'fantom-mainnet': `https://ftmscan.com/tx/${hash}`,
+    'moonbeam-mainnet': `https://moonscan.io/tx/${hash}`,
+  };
+  return map[chain] || '#';
+};
+
+================================================================
+EXAMPLE WALLETS — Show as clickable chips in Hero
+================================================================
+
+const EXAMPLE_WALLETS = [
+  { label: "Vitalik (ETH)", address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", chain: "eth-mainnet" },
+  { label: "Vitalik (Polygon)", address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", chain: "matic-mainnet" },
+  { label: "Solana Whale", address: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", chain: "solana-mainnet" },
+  { label: "Arbitrum Whale", address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", chain: "arbitrum-mainnet" },
+];
+
+Clicking a chip auto-fills the search bar and triggers analysis.
+
+================================================================
+FINAL CHECKLIST — ALL MUST BE TRUE
+================================================================
+□ GOLDRUSH_API_KEY=cqt_rQ89wqRjFC3McCXHHmYmDprGqQ4w is in .env
+□ Backend authenticates every GoldRush call with Basic Auth (key as username)
+□ Zero hardcoded or mocked data anywhere in the app
+□ Risk score computed from real API response fields in riskScoring.js
+□ All 10 chains in the dropdown including Solana
+□ Three.js wireframe globe renders in hero with particle field
+□ 3D tilt on cards via CSS perspective transform on mousemove
+□ Loading overlay shows progress cycling through API call steps
+□ SVG score ring animates stroke-dashoffset from 0 to score on load
+□ All numbers (portfolio value, score, tx count) count up with animation
+□ Portfolio 30-day chart uses real /portfolio_v2 data
+□ Approval table shows real approvals with UNLIMITED detection
+□ Transaction table classifies types from decoded event names
+□ Hash links open correct chain explorer
+□ Trust Report exports as real downloadable JSON
+□ Multi-chain grid runs all 10 chains in parallel and shows live data
+□ Glassmorphism cards with blur + cyan border
+□ Mobile responsive (stacks vertically below 768px)
+□ Footer credits GoldRush/Covalent with link to goldrush.dev
+□ No raw errors shown to user — all error states are handled gracefully
+□ App runs with: npm run dev (starts both backend on 3001 and Vite on 5173)

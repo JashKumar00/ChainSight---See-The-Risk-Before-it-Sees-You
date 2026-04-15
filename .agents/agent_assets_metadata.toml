@@ -1,0 +1,31 @@
+uploads = []
+
+[[generated]]
+id = "r5H0AVP3ALXtYb_-6_Ju6"
+uri = "file://artifacts/chainsight-deck/public/hero-globe.png"
+type = "image"
+title = "blockchain globe hero"
+
+[[generated]]
+id = "Hj57w7fmiREZYBnjHtjin"
+uri = "file://artifacts/chainsight-deck/public/closing-bg.png"
+type = "image"
+title = "dark blockchain data stream"
+
+[[outputs]]
+id = "nhJ8n_knDYyxORYVSOJ2Y"
+uri = "file://.local/outputs/Chain-Guard.pdf"
+type = "pdf"
+title = "Chain Guard.pdf"
+
+[[outputs]]
+id = "Lap3-TvdvkuA7HVj0c-Jw"
+uri = "file://chainsight-deck.pdf"
+type = "pdf"
+title = "ChainSight Pitch Deck"
+
+[[outputs]]
+id = "ZwM1IXiiF2ciHvo_3skcA"
+uri = "file://.local/outputs/Chain-Guard.pptx"
+type = "slides"
+title = "Chain Guard.pptx"
