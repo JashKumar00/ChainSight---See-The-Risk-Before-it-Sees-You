@@ -47,3 +47,6 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Generated PDF exports (too large for upload)
+chainsight-deck.pdf
